@@ -91,7 +91,7 @@ const assignResponsibility = async (req, res) => {
         message: `Assignment blocked: Teacher has a Granted Leave for this responsibility type in ${year}.`,
       });
 
-    // 3. Per-year exclusivity for E-HY / E-Pre-Test / E-Test / E-Annual
+    // 3. Per-year exclusivity for E-* and Q-* duty groups
     //    (each group can be toggled in App Settings)
     const appSettings = await getOrCreateSettings();
     const exclusiveGroup = getExclusiveGroup(

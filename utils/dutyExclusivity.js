@@ -1,5 +1,5 @@
 /**
- * Per-year exclusivity for examination examiner duties.
+ * Per-year exclusivity for examination examiner / question duties.
  * Once a teacher has any duty from a group in a year, no further
  * assignment from that group is allowed (even for other class/subject).
  * Each group can be toggled via App Settings.
@@ -8,6 +8,9 @@ const DEFAULT_DUTY_EXCLUSIVITY = {
   hyPreTest: true,
   eTest: true,
   eAnnual: true,
+  qHyPreTest: true,
+  qTest: true,
+  qAnnual: true,
 };
 
 const EXCLUSIVE_DUTY_GROUPS = [
@@ -26,6 +29,21 @@ const EXCLUSIVE_DUTY_GROUPS = [
     label: "E-Annual",
     types: ["E-Annual"],
   },
+  {
+    id: "qHyPreTest",
+    label: "Q-HY or Q-Pre-Test",
+    types: ["Q-HY", "Q-Pre-Test"],
+  },
+  {
+    id: "qTest",
+    label: "Q-Test",
+    types: ["Q-Test"],
+  },
+  {
+    id: "qAnnual",
+    label: "Q-Annual",
+    types: ["Q-Annual"],
+  },
 ];
 
 const normalizeDutyExclusivity = (rules = {}) => ({
@@ -41,6 +59,18 @@ const normalizeDutyExclusivity = (rules = {}) => ({
     typeof rules.eAnnual === "boolean"
       ? rules.eAnnual
       : DEFAULT_DUTY_EXCLUSIVITY.eAnnual,
+  qHyPreTest:
+    typeof rules.qHyPreTest === "boolean"
+      ? rules.qHyPreTest
+      : DEFAULT_DUTY_EXCLUSIVITY.qHyPreTest,
+  qTest:
+    typeof rules.qTest === "boolean"
+      ? rules.qTest
+      : DEFAULT_DUTY_EXCLUSIVITY.qTest,
+  qAnnual:
+    typeof rules.qAnnual === "boolean"
+      ? rules.qAnnual
+      : DEFAULT_DUTY_EXCLUSIVITY.qAnnual,
 });
 
 const getExclusiveGroup = (typeName, rules = DEFAULT_DUTY_EXCLUSIVITY) => {

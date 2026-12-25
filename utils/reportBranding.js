@@ -57,7 +57,7 @@ const getHeaderLogoSize = (pageWidth, preferredWidth = 250) => {
 
 const drawInstituteHeaderLogo = (doc, options = {}) => {
   const {
-    y = 14,
+    y = 36,
     preferredWidth = 250,
     centerX = doc.internal.pageSize.getWidth() / 2,
   } = options;
@@ -78,7 +78,7 @@ const getTitleBaselineY = (dividerY, titleFontSize = 13) =>
 
 const drawInstituteHeader = (doc, options = {}) => {
   const {
-    y = 14,
+    y = 36,
     fontSize = 17,
     align = "center",
     color = BRAND.navy,
@@ -168,7 +168,7 @@ const drawReportTitleBlock = (doc, options = {}) => {
 
 const drawProfessionalReportHeader = (doc, options = {}) => {
   const {
-    y = 14,
+    y = 36,
     instituteFontSize = 17,
     withDivider = true,
     title = null,

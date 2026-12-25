@@ -20,8 +20,7 @@ const {
 const incrementAccess = authorizeRoles(
   "admin",
   "head_teacher",
-  "coordinator",
-  "incharge"
+  "coordinator"
 );
 
 const letterAccess = authorizeRoles("admin", "head_teacher");

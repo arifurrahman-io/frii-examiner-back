@@ -5,6 +5,9 @@ const DutyExclusivitySchema = new mongoose.Schema(
     hyPreTest: { type: Boolean, default: true },
     eTest: { type: Boolean, default: true },
     eAnnual: { type: Boolean, default: true },
+    qHyPreTest: { type: Boolean, default: true },
+    qTest: { type: Boolean, default: true },
+    qAnnual: { type: Boolean, default: true },
   },
   { _id: false }
 );
@@ -23,6 +26,9 @@ const AppSettingsSchema = new mongoose.Schema(
         hyPreTest: true,
         eTest: true,
         eAnnual: true,
+        qHyPreTest: true,
+        qTest: true,
+        qAnnual: true,
       }),
     },
     updatedBy: {

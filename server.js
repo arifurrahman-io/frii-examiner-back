@@ -25,6 +25,7 @@ const leaveRoutes = require("./routes/leaveRoutes");
 const userRoutes = require("./routes/userRoutes");
 const classPerformanceRoutes = require("./routes/classPerformanceRoutes");
 const incrementRoutes = require("./routes/incrementRoutes");
+const teacherEvaluationRoutes = require("./routes/teacherEvaluationRoutes");
 const payrollRoutes = require("./routes/payrollRoutes");
 const settingsRoutes = require("./routes/settingsRoutes");
 
@@ -88,6 +89,7 @@ app.use("/api/leaves", leaveRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/class-performance", classPerformanceRoutes);
 app.use("/api/increment", incrementRoutes);
+app.use("/api/teacher-evaluations", teacherEvaluationRoutes);
 app.use("/api/payroll", payrollRoutes);
 app.use("/api/settings", settingsRoutes);
 

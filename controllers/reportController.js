@@ -438,10 +438,10 @@ const formatExchangeDate = (value) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
 
-  const day = `${date.getDate()}`.padStart(2, "0");
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const year = `${date.getFullYear()}`.slice(-2);
-  return `${day}.${month}.${year}`;
+  const day = `${date.getUTCDate()}`.padStart(2, "0");
+  const month = `${date.getUTCMonth() + 1}`.padStart(2, "0");
+  const year = `${date.getUTCFullYear()}`;
+  return `${day}/${month}/${year}`;
 };
 
 const getExchangeDateKey = (className = "", subjectName = "") =>
@@ -724,7 +724,7 @@ const drawExaminerClassWiseReport = ({
   const contentStartY = drawProfessionalReportHeader(doc, {
     title: "List of Examiner & Scrutinizer",
     subtitle: examName,
-    y: 14,
+    y: 40,
     preferredWidth: 250,
   });
 
@@ -775,7 +775,7 @@ const drawExaminerClassWiseReport = ({
         3: { cellWidth: EXAMINER_TABLE_COLUMN_WIDTHS[3] },
         4: {
           cellWidth: EXAMINER_TABLE_COLUMN_WIDTHS[4],
-          halign: "left",
+          halign: "center",
         },
         5: { cellWidth: EXAMINER_TABLE_COLUMN_WIDTHS[5] },
         6: { cellWidth: EXAMINER_TABLE_COLUMN_WIDTHS[6], fontSize: 8.5 },
@@ -2198,12 +2198,38 @@ const exportCampusWiseYearlyPDF = async (req, res) => {
     });
 
     const yearlyFontSize = ACTIVE_TYPES.length > 8 ? 6 : 7.5;
+    const tableWidth = pageWidth - 80;
     const yearlyColumnWidths = {
       0: 28,
-      1: 70,
+      1: 46,
       2: 100,
       3: 35,
     };
+    const fixedColsWidth =
+      yearlyColumnWidths[0] +
+      yearlyColumnWidths[1] +
+      yearlyColumnWidths[2] +
+      yearlyColumnWidths[3];
+    const dutyWidth =
+      ACTIVE_TYPES.length > 0
+        ? (tableWidth - fixedColsWidth) / ACTIVE_TYPES.length
+        : 0;
+    ACTIVE_TYPES.forEach((_, index) => {
+      yearlyColumnWidths[4 + index] = dutyWidth;
+    });
+
+    const yearlyColumnStyles = {
+      0: { cellWidth: yearlyColumnWidths[0], halign: "center" },
+      1: { cellWidth: yearlyColumnWidths[1], halign: "center" },
+      2: { cellWidth: yearlyColumnWidths[2] },
+      3: { cellWidth: yearlyColumnWidths[3], halign: "center" },
+    };
+    ACTIVE_TYPES.forEach((_, index) => {
+      yearlyColumnStyles[4 + index] = {
+        cellWidth: yearlyColumnWidths[4 + index],
+        halign: "center",
+      };
+    });
 
     // 5. Render Table
     doc.autoTable({
@@ -2211,7 +2237,7 @@ const exportCampusWiseYearlyPDF = async (req, res) => {
       head,
       body,
       theme: "grid",
-      tableWidth: pageWidth - 80,
+      tableWidth,
       styles: getUniformTableStyles({
         fontSize: yearlyFontSize,
         textColor: [15, 23, 42],
@@ -2227,12 +2253,7 @@ const exportCampusWiseYearlyPDF = async (req, res) => {
         fontStyle: "bold",
         halign: "center",
       }),
-      columnStyles: {
-        0: { cellWidth: yearlyColumnWidths[0], halign: "center" },
-        1: { cellWidth: yearlyColumnWidths[1] },
-        2: { cellWidth: yearlyColumnWidths[2] },
-        3: { cellWidth: yearlyColumnWidths[3], halign: "center" },
-      },
+      columnStyles: yearlyColumnStyles,
       didParseCell: createUniformRowDidParseCell(doc, {
         fontSize: yearlyFontSize,
         columnWidths: yearlyColumnWidths,
@@ -2511,7 +2532,7 @@ const exportCustomReportToPDF = async (req, res) => {
       };
 
       const headerEndY = drawProfessionalReportHeader(doc, {
-        y: 14,
+        y: 36,
         withDivider: true,
         title: "Subject-wise Assigned Teachers",
         subtitleLines: [
