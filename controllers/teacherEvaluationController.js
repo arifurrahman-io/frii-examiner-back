@@ -4,22 +4,32 @@ const TeacherEvaluationSettings = require("../models/TeacherEvaluationSettingsMo
 const ResponsibilityAssignment = require("../models/ResponsibilityAssignmentModel");
 const { getUserCampusIds, SCHOOL_WIDE_ROLES } = require("../utils/incrementAccess");
 
+const VALID_EVALUATION_TERMS = ["Half-Yearly", "Test", "Annual"];
+
+const normalizeEvaluationTerm = (rawTerm) => {
+  if (VALID_EVALUATION_TERMS.includes(rawTerm)) return rawTerm;
+  return "Annual";
+};
+
 const QUESTION_DUTY_BY_TERM = {
   "Half-Yearly": ["Q-HY", "Q-Pre-Test"],
-  Annual: ["Q-Annual", "Q-Test"],
-  ALL: ["Q-HY", "Q-Pre-Test", "Q-Annual", "Q-Test"],
+  Test: ["Q-Test"],
+  Annual: ["Q-Annual"],
+  ALL: ["Q-HY", "Q-Pre-Test", "Q-Test", "Q-Annual"],
 };
 
 const EXAMINER_DUTY_BY_TERM = {
   "Half-Yearly": ["E-HY", "E-Pre-Test"],
-  Annual: ["E-Annual", "E-Test"],
-  ALL: ["E-HY", "E-Pre-Test", "E-Annual", "E-Test"],
+  Test: ["E-Test"],
+  Annual: ["E-Annual"],
+  ALL: ["E-HY", "E-Pre-Test", "E-Test", "E-Annual"],
 };
 
 const SCRUTINIZER_DUTY_BY_TERM = {
   "Half-Yearly": ["S-HY", "S-Pre-Test"],
-  Annual: ["S-Annual", "S-Test"],
-  ALL: ["S-HY", "S-Pre-Test", "S-Annual", "S-Test"],
+  Test: ["S-Test"],
+  Annual: ["S-Annual"],
+  ALL: ["S-HY", "S-Pre-Test", "S-Test", "S-Annual"],
 };
 
 const RATING_SCALE = [
@@ -164,7 +174,7 @@ const EVALUATION_CATEGORIES = [
 ];
 
 const getExamDutySummaryForTeachers = async (teacherIds, year, term) => {
-  const validTerm = term === "Half-Yearly" ? "Half-Yearly" : "Annual";
+  const validTerm = normalizeEvaluationTerm(term);
   const qTypes = QUESTION_DUTY_BY_TERM[validTerm] || QUESTION_DUTY_BY_TERM.ALL;
   const eTypes = EXAMINER_DUTY_BY_TERM[validTerm] || EXAMINER_DUTY_BY_TERM.ALL;
   const sTypes = SCRUTINIZER_DUTY_BY_TERM[validTerm] || SCRUTINIZER_DUTY_BY_TERM.ALL;
@@ -461,7 +471,7 @@ exports.updateMetaSettings = async (req, res) => {
 exports.listTeachersForEvaluation = async (req, res) => {
   try {
     const year = Number(req.query.year) || new Date().getFullYear();
-    const term = req.query.term === "Half-Yearly" ? "Half-Yearly" : "Annual";
+    const term = normalizeEvaluationTerm(req.query.term);
     const { campusId, search } = req.query;
 
     const filter = { isActive: true };
@@ -540,7 +550,7 @@ exports.getTeacherEvaluation = async (req, res) => {
   try {
     const { teacherId } = req.params;
     const year = Number(req.query.year) || new Date().getFullYear();
-    const term = req.query.term === "Half-Yearly" ? "Half-Yearly" : "Annual";
+    const term = normalizeEvaluationTerm(req.query.term);
 
     const teacher = await Teacher.findById(teacherId).populate("campus", "name location").lean();
     if (!teacher) {
@@ -691,7 +701,7 @@ exports.upsertTeacherEvaluation = async (req, res) => {
       });
     }
 
-    const validTerm = term === "Half-Yearly" ? "Half-Yearly" : "Annual";
+    const validTerm = normalizeEvaluationTerm(term);
     const config = await getEvaluationConfig();
     const scaleMap = new Map(config.ratingScale.map((s) => [s.value, s.label]));
 

@@ -51,7 +51,7 @@ const TeacherEvaluationSchema = new mongoose.Schema(
     },
     term: {
       type: String,
-      enum: ["Annual", "Half-Yearly"],
+      enum: ["Half-Yearly", "Test", "Annual"],
       default: "Annual",
       index: true,
     },
