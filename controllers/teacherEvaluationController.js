@@ -69,8 +69,30 @@ const EVALUATION_CATEGORIES = [
     ],
   },
   {
+    key: "exam_related",
+    titleBn: "২. পরীক্ষা সংক্রান্ত",
+    optional: false,
+    criteria: [
+      {
+        key: "exam_question_prep",
+        titleBn: "১। প্রশ্নপত্র প্রণয়ন ও সময়মতো জমাদান",
+        dynamicDutyFilter: "question",
+      },
+      {
+        key: "exam_inspection",
+        titleBn: "২। নিরীক্ষণ",
+        dynamicDutyFilter: "examiner",
+      },
+      {
+        key: "exam_reinspection",
+        titleBn: "৩। পুনঃনিরীক্ষণ",
+        dynamicDutyFilter: "examiner",
+      },
+    ],
+  },
+  {
     key: "behavioral",
-    titleBn: "২. সার্বিক আচরণগত মূল্যায়ন",
+    titleBn: "৩. সার্বিক আচরণগত মূল্যায়ন",
     optional: false,
     criteria: [
       {
@@ -97,7 +119,7 @@ const EVALUATION_CATEGORIES = [
   },
   {
     key: "other_duties",
-    titleBn: "৩. অন্যান্য দায়িত্ব",
+    titleBn: "৪. অন্যান্য দায়িত্ব",
     optional: false,
     criteria: [
       {
@@ -124,7 +146,7 @@ const EVALUATION_CATEGORIES = [
   },
   {
     key: "class_teacher",
-    titleBn: "৪. শ্রেণি শিক্ষক হিসেবে মূল্যায়ন (প্রযোজ্য ক্ষেত্রে)",
+    titleBn: "৫. শ্রেণি শিক্ষক হিসেবে মূল্যায়ন (প্রযোজ্য ক্ষেত্রে)",
     optional: true,
     criteria: [
       {
@@ -146,28 +168,6 @@ const EVALUATION_CATEGORIES = [
       {
         key: "attendance_register",
         titleBn: "হাজিরা খাতার মাস ভিত্তিক নিয়মিত কাজ সম্পাদন (নাম তোলা, বেতন পোস্টিং, অনুপস্থিতির হিসাব)",
-      },
-    ],
-  },
-  {
-    key: "exam_related",
-    titleBn: "৫. পরীক্ষা সংক্রান্ত",
-    optional: false,
-    criteria: [
-      {
-        key: "exam_question_prep",
-        titleBn: "১। প্রশ্নপত্র প্রণয়ন ও সময়মতো জমাদান",
-        dynamicDutyFilter: "question",
-      },
-      {
-        key: "exam_inspection",
-        titleBn: "২। নিরীক্ষণ",
-        dynamicDutyFilter: "examiner",
-      },
-      {
-        key: "exam_reinspection",
-        titleBn: "৩। পুনঃনিরীক্ষণ",
-        dynamicDutyFilter: "examiner",
       },
     ],
   },
@@ -285,7 +285,11 @@ const getEvaluationConfig = async () => {
     if (!nextCategories.some((c) => c.key === "exam_related")) {
       const examCat = EVALUATION_CATEGORIES.find((c) => c.key === "exam_related");
       if (examCat) {
-        nextCategories = [...nextCategories, examCat];
+        nextCategories = [
+          nextCategories[0],
+          examCat,
+          ...nextCategories.slice(1),
+        ].filter(Boolean);
         changed = true;
       }
     } else {
@@ -309,6 +313,50 @@ const getEvaluationConfig = async () => {
         }
         return c;
       });
+    }
+
+    // Ensure "exam_related" is placed at index 1 (2nd button) if currently placed last after class_teacher
+    const examIdx = nextCategories.findIndex((c) => c.key === "exam_related");
+    if (examIdx > 1) {
+      const examCatItem = nextCategories[examIdx];
+      const withoutExam = nextCategories.filter((c) => c.key !== "exam_related");
+      const reordered = [
+        withoutExam[0],
+        examCatItem,
+        ...withoutExam.slice(1),
+      ].filter(Boolean);
+
+      const defaultNumberedTitles = {
+        subject_teacher: {
+          old: ["১. বিষয় শিক্ষক হিসেবে মূল্যায়ন"],
+          next: "১. বিষয় শিক্ষক হিসেবে মূল্যায়ন",
+        },
+        exam_related: {
+          old: ["৫. পরীক্ষা সংক্রান্ত", "পরীক্ষা সংক্রান্ত"],
+          next: "২. পরীক্ষা সংক্রান্ত",
+        },
+        behavioral: {
+          old: ["২. সার্বিক আচরণগত মূল্যায়ন"],
+          next: "৩. সার্বিক আচরণগত মূল্যায়ন",
+        },
+        other_duties: {
+          old: ["৩. অন্যান্য দায়িত্ব"],
+          next: "৪. অন্যান্য দায়িত্ব",
+        },
+        class_teacher: {
+          old: ["৪. শ্রেণি শিক্ষক হিসেবে মূল্যায়ন (প্রযোজ্য ক্ষেত্রে)"],
+          next: "৫. শ্রেণি শিক্ষক হিসেবে মূল্যায়ন (প্রযোজ্য ক্ষেত্রে)",
+        },
+      };
+
+      nextCategories = reordered.map((cat) => {
+        const rule = defaultNumberedTitles[cat.key];
+        if (rule && rule.old.includes(cat.titleBn)) {
+          return { ...cat, titleBn: rule.next };
+        }
+        return cat;
+      });
+      changed = true;
     }
     if (changed) {
       await TeacherEvaluationSettings.updateOne(
