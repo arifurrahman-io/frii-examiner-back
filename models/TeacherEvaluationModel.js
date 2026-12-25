@@ -4,7 +4,11 @@ const RatingItemSchema = new mongoose.Schema(
   {
     criterionKey: { type: String, required: true },
     categoryKey: { type: String, required: true },
-    inputType: { type: String, enum: ["scale", "text"], default: "scale" },
+    inputType: {
+      type: String,
+      enum: ["scale", "text", "scale_with_text"],
+      default: "scale",
+    },
     rating: { type: Number, default: null },
     ratingLabel: { type: String, default: "" },
     textValue: { type: String, trim: true, default: "" },

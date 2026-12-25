@@ -381,10 +381,15 @@ exports.updateMetaSettings = async (req, res) => {
     const sanitizedCategories = categories
       .map((cat, cIdx) => {
         const catScale = sanitizeScaleArray(cat.ratingScale);
+        const validCatModes = ["scale", "text", "mixed"];
+        const catEvalMode = validCatModes.includes(cat.evaluationMode)
+          ? cat.evaluationMode
+          : "mixed";
         const catObj = {
           key: String(cat.key || `cat_${cIdx + 1}`).trim(),
           titleBn: String(cat.titleBn || "").trim(),
           optional: Boolean(cat.optional),
+          evaluationMode: catEvalMode,
           criteria: Array.isArray(cat.criteria)
             ? cat.criteria
                 .map((crit, kIdx) => {
@@ -393,10 +398,20 @@ exports.updateMetaSettings = async (req, res) => {
                   const dutyFilter = validDutyFilters.includes(crit.dynamicDutyFilter)
                     ? crit.dynamicDutyFilter
                     : "none";
+                  const validInputTypes = ["scale", "text", "scale_with_text"];
+                  const resolvedInputType =
+                    catEvalMode === "scale"
+                      ? "scale"
+                      : catEvalMode === "text"
+                      ? "text"
+                      : validInputTypes.includes(crit.inputType)
+                      ? crit.inputType
+                      : "scale";
                   const critObj = {
                     key: String(crit.key || `crit_${cIdx + 1}_${kIdx + 1}`).trim(),
                     titleBn: String(crit.titleBn || "").trim(),
-                    inputType: crit.inputType === "text" ? "text" : "scale",
+                    inputType: resolvedInputType,
+                    commentLabelBn: String(crit.commentLabelBn || "").trim(),
                     dynamicDutyFilter: dutyFilter,
                   };
                   if (critObj.inputType !== "text" && critScale.length > 0) {
@@ -785,7 +800,14 @@ exports.upsertTeacherEvaluation = async (req, res) => {
             continue;
           }
           const crit = critMap.get(item.criterionKey);
-          if (crit?.inputType === "text") {
+          const effectiveType =
+            targetCategory.evaluationMode === "scale"
+              ? "scale"
+              : targetCategory.evaluationMode === "text"
+              ? "text"
+              : crit?.inputType || "scale";
+
+          if (effectiveType === "text") {
             const txt = String(item.textValue || "").trim();
             if (!txt) continue;
             seenKeys.add(item.criterionKey);
@@ -799,6 +821,7 @@ exports.upsertTeacherEvaluation = async (req, res) => {
             });
             continue;
           }
+
           const effectiveScale = resolveRatingScale(
             config.ratingScale,
             targetCategory,
@@ -807,6 +830,22 @@ exports.upsertTeacherEvaluation = async (req, res) => {
           const critScaleMap = new Map(effectiveScale.map((s) => [s.value, s.label]));
           const val = Number(item.rating);
           if (!critScaleMap.has(val)) continue;
+
+          if (effectiveType === "scale_with_text") {
+            const txt = String(item.textValue || "").trim();
+            if (!txt) continue;
+            seenKeys.add(item.criterionKey);
+            newCategoryRatings.push({
+              criterionKey: item.criterionKey,
+              categoryKey: targetCategory.key,
+              inputType: "scale_with_text",
+              rating: val,
+              ratingLabel: critScaleMap.get(val),
+              textValue: txt,
+            });
+            continue;
+          }
+
           seenKeys.add(item.criterionKey);
           newCategoryRatings.push({
             criterionKey: item.criterionKey,

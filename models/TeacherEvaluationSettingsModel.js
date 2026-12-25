@@ -12,11 +12,21 @@ const CriterionItemSchema = new mongoose.Schema(
   {
     key: { type: String, required: true, trim: true },
     titleBn: { type: String, required: true, trim: true },
-    inputType: { type: String, enum: ["scale", "text"], default: "scale" },
+    inputType: {
+      type: String,
+      enum: ["scale", "text", "scale_with_text"],
+      default: "scale",
+    },
+    commentLabelBn: { type: String, trim: true, default: "" },
     dynamicDutyFilter: {
       type: String,
       enum: ["none", "question", "examiner", "scrutinizer"],
       default: "none",
+    },
+    evaluationMode: {
+      type: String,
+      enum: ["scale", "text", "mixed"],
+      default: "mixed",
     },
     ratingScale: { type: [RatingScaleItemSchema], default: undefined },
   },
@@ -28,6 +38,11 @@ const CategoryItemSchema = new mongoose.Schema(
     key: { type: String, required: true, trim: true },
     titleBn: { type: String, required: true, trim: true },
     optional: { type: Boolean, default: false },
+    evaluationMode: {
+      type: String,
+      enum: ["scale", "text", "mixed"],
+      default: "mixed",
+    },
     ratingScale: { type: [RatingScaleItemSchema], default: undefined },
     criteria: { type: [CriterionItemSchema], default: [] },
   },
