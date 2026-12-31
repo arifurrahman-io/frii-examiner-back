@@ -40,6 +40,97 @@ const RATING_SCALE = [
   { value: 1, label: "Below Average / Not Satisfactory" },
 ];
 
+const YES_NO_SCALE = [
+  { value: 1, label: "হ্যাঁ" },
+  { value: 0, label: "না" },
+];
+
+const EXAM_RELATED_SUBSECTIONS = [
+  {
+    key: "question_prep",
+    titleBn: "১। প্রশ্নপত্র প্রণয়ন",
+    dynamicDutyFilter: "question",
+    hasScriptCount: false,
+    scriptCountLabelBn: "খাতার সংখ্যাঃ",
+    hasRemarks: true,
+    remarksLabelBn: "এ ছাড়াও বিশেষ কোনো মন্তব্যঃ",
+    ratingScale: YES_NO_SCALE,
+    criteria: [
+      { key: "qp_timely_submit", titleBn: "সময়মতো জমাদান", inputType: "scale" },
+      { key: "qp_quality", titleBn: "মানসম্মত প্রশ্নপত্র", inputType: "scale" },
+      {
+        key: "qp_syllabus_follow",
+        titleBn: "সিলেবাস ও মানবণ্টন অনুসরণ",
+        inputType: "scale",
+      },
+    ],
+  },
+  {
+    key: "script_inspection",
+    titleBn: "২। পরীক্ষণ-নিরীক্ষণ",
+    dynamicDutyFilter: "examiner",
+    hasScriptCount: true,
+    scriptCountLabelBn: "খাতার সংখ্যাঃ",
+    hasRemarks: false,
+    remarksLabelBn: "এ ছাড়াও বিশেষ কোনো মন্তব্যঃ",
+    ratingScale: YES_NO_SCALE,
+    criteria: [
+      {
+        key: "si_timely_eval",
+        titleBn: "সময়মতো খাতা মূল্যায়ন ও জমাদান",
+        inputType: "scale",
+      },
+      {
+        key: "si_accurate_marks",
+        titleBn: "সঠিক নম্বর প্রদান ও গণনা",
+        inputType: "scale",
+      },
+      {
+        key: "si_proper_marking",
+        titleBn: "খাতায় যথাযথ মন্তব্য ও চিহ্ন প্রদান",
+        inputType: "scale",
+      },
+      {
+        key: "si_instruction_follow",
+        titleBn: "নির্দেশনা ও মার্কিং স্কিম অনুসরণ",
+        inputType: "scale",
+      },
+    ],
+  },
+  {
+    key: "script_reinspection",
+    titleBn: "৩। পুনঃনিরীক্ষণ",
+    dynamicDutyFilter: "examiner",
+    hasScriptCount: false,
+    scriptCountLabelBn: "খাতার সংখ্যাঃ",
+    hasRemarks: true,
+    remarksLabelBn: "এ ছাড়াও বিশেষ কোনো মন্তব্যঃ",
+    ratingScale: YES_NO_SCALE,
+    criteria: [
+      {
+        key: "sr_completed_properly",
+        titleBn: "পুনঃনিরীক্ষণ যথাযথভাবে সম্পন্ন",
+        inputType: "scale",
+      },
+      {
+        key: "sr_error_corrected",
+        titleBn: "নম্বর গণনার ভুল সংশোধন",
+        inputType: "scale",
+      },
+      {
+        key: "sr_timely_report",
+        titleBn: "সময়মতো পুনঃনিরীক্ষণ প্রতিবেদন জমাদান",
+        inputType: "scale",
+      },
+      {
+        key: "sr_accuracy_transparency",
+        titleBn: "সঠিকতা ও স্বচ্ছতা বজায় রাখা",
+        inputType: "scale",
+      },
+    ],
+  },
+];
+
 const EVALUATION_CATEGORIES = [
   {
     key: "subject_teacher",
@@ -91,6 +182,7 @@ const EVALUATION_CATEGORIES = [
         dynamicDutyFilter: "examiner",
       },
     ],
+    subSections: EXAM_RELATED_SUBSECTIONS,
   },
   {
     key: "behavioral",
@@ -385,6 +477,18 @@ const getEvaluationConfig = async () => {
       changed = true;
     }
 
+    // Initialize subSections for exam_related if not yet configured
+    nextCategories = nextCategories.map((c) => {
+      if (
+        c.key === "exam_related" &&
+        (!Array.isArray(c.subSections) || c.subSections.length === 0)
+      ) {
+        changed = true;
+        return { ...c, subSections: EXAM_RELATED_SUBSECTIONS };
+      }
+      return c;
+    });
+
     if (changed) {
       await TeacherEvaluationSettings.updateOne(
         { configKey: "default" },
@@ -428,12 +532,15 @@ const sanitizeScaleArray = (arr) => {
       value: Number(s.value),
       label: String(s.label || "").trim(),
     }))
-    .filter((s) => Number.isFinite(s.value) && s.value > 0 && s.label);
+    .filter((s) => Number.isFinite(s.value) && s.value >= 0 && s.label);
 };
 
-const resolveRatingScale = (globalScale, category, criterion) => {
+const resolveRatingScale = (globalScale, category, criterion, subSection = null) => {
   if (criterion && Array.isArray(criterion.ratingScale) && criterion.ratingScale.length > 0) {
     return criterion.ratingScale;
+  }
+  if (subSection && Array.isArray(subSection.ratingScale) && subSection.ratingScale.length > 0) {
+    return subSection.ratingScale;
   }
   if (category && Array.isArray(category.ratingScale) && category.ratingScale.length > 0) {
     return category.ratingScale;
@@ -508,10 +615,66 @@ exports.updateMetaSettings = async (req, res) => {
                 .filter((crit) => crit.key && crit.titleBn)
             : [],
         };
+        if (Array.isArray(cat.subSections) && cat.subSections.length > 0) {
+          const validDutyFilters = ["none", "question", "examiner", "scrutinizer"];
+          const validInputTypes = ["scale", "text", "scale_with_text"];
+          catObj.subSections = cat.subSections
+            .map((sub, sIdx) => {
+              const subScale = sanitizeScaleArray(sub.ratingScale);
+              const subObj = {
+                key: String(sub.key || `sub_${cIdx + 1}_${sIdx + 1}`).trim(),
+                titleBn: String(sub.titleBn || "").trim(),
+                dynamicDutyFilter: validDutyFilters.includes(sub.dynamicDutyFilter)
+                  ? sub.dynamicDutyFilter
+                  : "none",
+                hasScriptCount: Boolean(sub.hasScriptCount),
+                scriptCountLabelBn:
+                  String(sub.scriptCountLabelBn || "খাতার সংখ্যাঃ").trim() ||
+                  "খাতার সংখ্যাঃ",
+                hasRemarks: Boolean(sub.hasRemarks),
+                remarksLabelBn:
+                  String(
+                    sub.remarksLabelBn || "এ ছাড়াও বিশেষ কোনো মন্তব্যঃ"
+                  ).trim() || "এ ছাড়াও বিশেষ কোনো মন্তব্যঃ",
+                criteria: Array.isArray(sub.criteria)
+                  ? sub.criteria
+                      .map((crit, kIdx) => {
+                        const critScale = sanitizeScaleArray(crit.ratingScale);
+                        const critObj = {
+                          key: String(
+                            crit.key || `scrit_${sIdx + 1}_${kIdx + 1}`
+                          ).trim(),
+                          titleBn: String(crit.titleBn || "").trim(),
+                          inputType: validInputTypes.includes(crit.inputType)
+                            ? crit.inputType
+                            : "scale",
+                          commentLabelBn: String(
+                            crit.commentLabelBn || ""
+                          ).trim(),
+                        };
+                        if (critObj.inputType !== "text" && critScale.length > 0) {
+                          critObj.ratingScale = critScale;
+                        }
+                        return critObj;
+                      })
+                      .filter((crit) => crit.key && crit.titleBn)
+                  : [],
+              };
+              if (subScale.length > 0) subObj.ratingScale = subScale;
+              return subObj;
+            })
+            .filter((sub) => sub.key && sub.titleBn);
+        }
         if (catScale.length > 0) catObj.ratingScale = catScale;
         return catObj;
       })
-      .filter((cat) => cat.key && cat.titleBn && cat.criteria.length > 0);
+      .filter(
+        (cat) =>
+          cat.key &&
+          cat.titleBn &&
+          (cat.criteria.length > 0 ||
+            (Array.isArray(cat.subSections) && cat.subSections.length > 0))
+      );
 
     if (sanitizedScale.length === 0 || sanitizedCategories.length === 0) {
       return res.status(400).json({
@@ -686,7 +849,19 @@ const computeEvaluationSummaries = (
     const catRatings = ratings.filter((r) => r.categoryKey === cat.key);
     if (catRatings.length === 0) continue;
 
-    const critMap = new Map((cat.criteria || []).map((cr) => [cr.key, cr]));
+    const critMap = new Map();
+    const subMap = new Map();
+    if (Array.isArray(cat.subSections) && cat.subSections.length > 0) {
+      cat.subSections.forEach((sub) => {
+        subMap.set(sub.key, sub);
+        (sub.criteria || []).forEach((cr) => {
+          critMap.set(cr.key, { ...cr, _sub: sub });
+        });
+      });
+    } else {
+      (cat.criteria || []).forEach((cr) => critMap.set(cr.key, cr));
+    }
+
     const catTotal = catRatings.reduce(
       (sum, r) => (r.inputType === "text" ? sum : sum + Number(r.rating || 0)),
       0
@@ -694,8 +869,10 @@ const computeEvaluationSummaries = (
     const catMax = catRatings.reduce((sum, r) => {
       if (r.inputType === "text") return sum;
       const crit = critMap.get(r.criterionKey);
-      const scale = resolveRatingScale(config.ratingScale, cat, crit);
-      const maxVal = scale.length > 0 ? Math.max(...scale.map((s) => Number(s.value) || 0), 1) : 5;
+      const sub = crit?._sub || subMap.get(r.subSectionKey) || null;
+      const scale = resolveRatingScale(config.ratingScale, cat, crit, sub);
+      const maxVal =
+        scale.length > 0 ? Math.max(...scale.map((s) => Number(s.value) || 0), 1) : 5;
       return sum + maxVal;
     }, 0);
     const catPct = catMax > 0 ? Math.round((catTotal / catMax) * 10000) / 100 : 0;
@@ -870,9 +1047,22 @@ exports.upsertTeacherEvaluation = async (req, res) => {
         validTerm
       );
       const teacherExamDuties = examDutyMap.get(String(teacherId));
-      const applicableCriteria = (targetCategory.criteria || []).filter((cr) =>
-        isCriterionApplicableToTeacher(cr, teacherExamDuties)
-      );
+
+      const hasSubSecs =
+        Array.isArray(targetCategory.subSections) &&
+        targetCategory.subSections.length > 0;
+      const applicableSubSections = hasSubSecs
+        ? targetCategory.subSections.filter((sub) =>
+            isCriterionApplicableToTeacher(sub, teacherExamDuties)
+          )
+        : [];
+      const applicableCriteria = hasSubSecs
+        ? applicableSubSections.flatMap((sub) =>
+            (sub.criteria || []).map((cr) => ({ ...cr, _sub: sub }))
+          )
+        : (targetCategory.criteria || []).filter((cr) =>
+            isCriterionApplicableToTeacher(cr, teacherExamDuties)
+          );
 
       if (applicableCriteria.length === 0) {
         return res.status(400).json({
@@ -893,12 +1083,14 @@ exports.upsertTeacherEvaluation = async (req, res) => {
             continue;
           }
           const crit = critMap.get(item.criterionKey);
-          const effectiveType =
-            targetCategory.evaluationMode === "scale"
-              ? "scale"
-              : targetCategory.evaluationMode === "text"
-              ? "text"
-              : crit?.inputType || "scale";
+          const subObj = crit?._sub || null;
+          const effectiveType = hasSubSecs
+            ? crit?.inputType || "scale"
+            : targetCategory.evaluationMode === "scale"
+            ? "scale"
+            : targetCategory.evaluationMode === "text"
+            ? "text"
+            : crit?.inputType || "scale";
 
           if (effectiveType === "text") {
             const txt = String(item.textValue || "").trim();
@@ -907,6 +1099,7 @@ exports.upsertTeacherEvaluation = async (req, res) => {
             newCategoryRatings.push({
               criterionKey: item.criterionKey,
               categoryKey: targetCategory.key,
+              subSectionKey: subObj?.key || "",
               inputType: "text",
               rating: null,
               ratingLabel: "",
@@ -918,11 +1111,16 @@ exports.upsertTeacherEvaluation = async (req, res) => {
           const effectiveScale = resolveRatingScale(
             config.ratingScale,
             targetCategory,
-            crit
+            crit,
+            subObj
           );
-          const critScaleMap = new Map(effectiveScale.map((s) => [s.value, s.label]));
-          const val = Number(item.rating);
-          if (!critScaleMap.has(val)) continue;
+          const critScaleMap = new Map(
+            effectiveScale.map((s) => [Number(s.value), s.label])
+          );
+          const rawVal = item.rating;
+          if (rawVal === null || rawVal === undefined || rawVal === "") continue;
+          const val = Number(rawVal);
+          if (!Number.isFinite(val) || !critScaleMap.has(val)) continue;
 
           if (effectiveType === "scale_with_text") {
             const txt = String(item.textValue || "").trim();
@@ -931,6 +1129,7 @@ exports.upsertTeacherEvaluation = async (req, res) => {
             newCategoryRatings.push({
               criterionKey: item.criterionKey,
               categoryKey: targetCategory.key,
+              subSectionKey: subObj?.key || "",
               inputType: "scale_with_text",
               rating: val,
               ratingLabel: critScaleMap.get(val),
@@ -943,6 +1142,7 @@ exports.upsertTeacherEvaluation = async (req, res) => {
           newCategoryRatings.push({
             criterionKey: item.criterionKey,
             categoryKey: targetCategory.key,
+            subSectionKey: subObj?.key || "",
             inputType: "scale",
             rating: val,
             ratingLabel: critScaleMap.get(val),
@@ -958,8 +1158,46 @@ exports.upsertTeacherEvaluation = async (req, res) => {
         });
       }
 
+      // Merge subSectionResponses (script counts & remarks) for this category
+      const otherSubResponses = (existingDoc?.subSectionResponses || []).filter(
+        (sr) => sr.categoryKey !== categoryKey
+      );
+      const rawSubResponses = Array.isArray(req.body.subSectionResponses)
+        ? req.body.subSectionResponses
+        : [];
+      const newSubResponses = hasSubSecs
+        ? applicableSubSections.map((sub) => {
+            const incoming =
+              rawSubResponses.find((r) => r.subSectionKey === sub.key) || {};
+            const scRaw = incoming.scriptCount;
+            const scriptCount =
+              sub.hasScriptCount &&
+              scRaw !== null &&
+              scRaw !== undefined &&
+              scRaw !== "" &&
+              Number.isFinite(Number(scRaw))
+                ? Math.max(0, Number(scRaw))
+                : null;
+            return {
+              categoryKey: targetCategory.key,
+              subSectionKey: sub.key,
+              scriptCount,
+              remarks:
+                typeof incoming.remarks === "string"
+                  ? incoming.remarks.trim()
+                  : "",
+            };
+          })
+        : [];
+      const mergedSubResponses = [...otherSubResponses, ...newSubResponses];
+
       const mergedRatings = [...otherRatings, ...newCategoryRatings];
-      const cleanRemarks = typeof remarks === "string" ? remarks.trim() : "";
+      const subRemarksJoined = newSubResponses
+        .map((sr) => sr.remarks)
+        .filter(Boolean)
+        .join(" | ");
+      const cleanRemarks =
+        (typeof remarks === "string" ? remarks.trim() : "") || subRemarksJoined;
 
       const summary = computeEvaluationSummaries(
         mergedRatings,
@@ -990,6 +1228,7 @@ exports.upsertTeacherEvaluation = async (req, res) => {
           term: validTerm,
           isClassTeacher: nextIsClassTeacher,
           ratings: mergedRatings,
+          subSectionResponses: mergedSubResponses,
           categoryEvaluations: summary.categoryEvaluations,
           totalScore: summary.totalScore,
           maxScore: summary.maxScore,

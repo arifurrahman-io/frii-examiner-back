@@ -33,6 +33,29 @@ const CriterionItemSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const SubSectionSchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true, trim: true },
+    titleBn: { type: String, required: true, trim: true },
+    dynamicDutyFilter: {
+      type: String,
+      enum: ["none", "question", "examiner", "scrutinizer"],
+      default: "none",
+    },
+    hasScriptCount: { type: Boolean, default: false },
+    scriptCountLabelBn: { type: String, trim: true, default: "খাতার সংখ্যাঃ" },
+    hasRemarks: { type: Boolean, default: false },
+    remarksLabelBn: {
+      type: String,
+      trim: true,
+      default: "এ ছাড়াও বিশেষ কোনো মন্তব্যঃ",
+    },
+    ratingScale: { type: [RatingScaleItemSchema], default: undefined },
+    criteria: { type: [CriterionItemSchema], default: [] },
+  },
+  { _id: false }
+);
+
 const CategoryItemSchema = new mongoose.Schema(
   {
     key: { type: String, required: true, trim: true },
@@ -46,6 +69,7 @@ const CategoryItemSchema = new mongoose.Schema(
     },
     ratingScale: { type: [RatingScaleItemSchema], default: undefined },
     criteria: { type: [CriterionItemSchema], default: [] },
+    subSections: { type: [SubSectionSchema], default: undefined },
   },
   { _id: false }
 );

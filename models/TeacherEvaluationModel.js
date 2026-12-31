@@ -4,6 +4,7 @@ const RatingItemSchema = new mongoose.Schema(
   {
     criterionKey: { type: String, required: true },
     categoryKey: { type: String, required: true },
+    subSectionKey: { type: String, default: "" },
     inputType: {
       type: String,
       enum: ["scale", "text", "scale_with_text"],
@@ -12,6 +13,16 @@ const RatingItemSchema = new mongoose.Schema(
     rating: { type: Number, default: null },
     ratingLabel: { type: String, default: "" },
     textValue: { type: String, trim: true, default: "" },
+  },
+  { _id: false }
+);
+
+const SubSectionResponseSchema = new mongoose.Schema(
+  {
+    categoryKey: { type: String, required: true },
+    subSectionKey: { type: String, required: true },
+    scriptCount: { type: Number, default: null },
+    remarks: { type: String, trim: true, default: "" },
   },
   { _id: false }
 );
@@ -65,6 +76,10 @@ const TeacherEvaluationSchema = new mongoose.Schema(
     },
     categoryEvaluations: {
       type: [CategoryEvaluationSummarySchema],
+      default: [],
+    },
+    subSectionResponses: {
+      type: [SubSectionResponseSchema],
       default: [],
     },
     totalScore: {
