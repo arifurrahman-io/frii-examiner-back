@@ -44,6 +44,7 @@ const EVALUATION_CATEGORIES = [
   {
     key: "subject_teacher",
     titleBn: "১. বিষয় শিক্ষক হিসেবে মূল্যায়ন",
+    isEnabled: false,
     optional: false,
     criteria: [
       {
@@ -71,6 +72,7 @@ const EVALUATION_CATEGORIES = [
   {
     key: "exam_related",
     titleBn: "২. পরীক্ষা সংক্রান্ত",
+    isEnabled: true,
     optional: false,
     criteria: [
       {
@@ -93,6 +95,7 @@ const EVALUATION_CATEGORIES = [
   {
     key: "behavioral",
     titleBn: "৩. সার্বিক আচরণগত মূল্যায়ন",
+    isEnabled: false,
     optional: false,
     criteria: [
       {
@@ -120,6 +123,7 @@ const EVALUATION_CATEGORIES = [
   {
     key: "other_duties",
     titleBn: "৪. অন্যান্য দায়িত্ব",
+    isEnabled: false,
     optional: false,
     criteria: [
       {
@@ -147,6 +151,7 @@ const EVALUATION_CATEGORIES = [
   {
     key: "class_teacher",
     titleBn: "৫. শ্রেণি শিক্ষক হিসেবে মূল্যায়ন (প্রযোজ্য ক্ষেত্রে)",
+    isEnabled: false,
     optional: true,
     criteria: [
       {
@@ -358,6 +363,28 @@ const getEvaluationConfig = async () => {
       });
       changed = true;
     }
+
+    // Initialize isEnabled for existing categories if missing (only exam_related ON by default)
+    const defaultDisabledKeys = new Set([
+      "subject_teacher",
+      "behavioral",
+      "other_duties",
+      "class_teacher",
+    ]);
+    const needsEnabledInit = nextCategories.some(
+      (c) => typeof c.isEnabled !== "boolean"
+    );
+    if (needsEnabledInit) {
+      nextCategories = nextCategories.map((c) => {
+        if (typeof c.isEnabled === "boolean") return c;
+        return {
+          ...c,
+          isEnabled: defaultDisabledKeys.has(c.key) ? false : true,
+        };
+      });
+      changed = true;
+    }
+
     if (changed) {
       await TeacherEvaluationSettings.updateOne(
         { configKey: "default" },
@@ -446,6 +473,7 @@ exports.updateMetaSettings = async (req, res) => {
         const catObj = {
           key: String(cat.key || `cat_${cIdx + 1}`).trim(),
           titleBn: String(cat.titleBn || "").trim(),
+          isEnabled: cat.isEnabled !== false,
           optional: Boolean(cat.optional),
           evaluationMode: catEvalMode,
           criteria: Array.isArray(cat.criteria)
@@ -766,6 +794,13 @@ exports.upsertTeacherEvaluation = async (req, res) => {
         return res.status(400).json({
           success: false,
           message: "নির্বাচিত মূল্যায়ন বিভাগটি পাওয়া যায়নি",
+        });
+      }
+
+      if (targetCategory.isEnabled === false) {
+        return res.status(403).json({
+          success: false,
+          message: `"${targetCategory.titleBn}" মূল্যায়ন বিভাগটি বর্তমানে বন্ধ রয়েছে`,
         });
       }
 

@@ -37,6 +37,7 @@ const CategoryItemSchema = new mongoose.Schema(
   {
     key: { type: String, required: true, trim: true },
     titleBn: { type: String, required: true, trim: true },
+    isEnabled: { type: Boolean, default: true },
     optional: { type: Boolean, default: false },
     evaluationMode: {
       type: String,
