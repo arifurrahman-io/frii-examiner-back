@@ -48,7 +48,9 @@ const allowedOrigins = [
       "http://localhost,http://localhost:5173,http://localhost:4173",
       "https://localhost,https://localhost:5173,https://localhost:4173",
       "capacitor://localhost,ionic://localhost",
-      "https://frii-examiner.vercel.app"
+      "https://frii-examiner.vercel.app",
+      "https://teachers.frii.edu.bd",
+      "https://exam.smarteducationbd.com"
     )
   ),
 ];
