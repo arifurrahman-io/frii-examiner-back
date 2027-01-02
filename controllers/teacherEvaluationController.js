@@ -1266,13 +1266,6 @@ exports.upsertTeacherEvaluation = async (req, res) => {
         }
       }
 
-      if (newCategoryRatings.length < expectedKeys.size) {
-        return res.status(400).json({
-          success: false,
-          message: `অনুগ্রহ করে "${targetCategory.titleBn}" বিভাগের প্রতিটি দায়িত্বের সকল বিষয়ের মানদণ্ড নির্বাচন করুন`,
-        });
-      }
-
       // Merge subSectionResponses (script counts & remarks) per duty instance for this category
       const otherSubResponses = (existingDoc?.subSectionResponses || []).filter(
         (sr) => sr.categoryKey !== categoryKey
@@ -1316,13 +1309,30 @@ exports.upsertTeacherEvaluation = async (req, res) => {
         : [];
       const mergedSubResponses = [...otherSubResponses, ...newSubResponses];
 
+      const hasAnySubInput = newSubResponses.some(
+        (sr) => sr.scriptCount !== null || Boolean(sr.remarks)
+      );
+      const cleanRemarksInput =
+        typeof remarks === "string" ? remarks.trim() : "";
+
+      if (
+        newCategoryRatings.length === 0 &&
+        !hasAnySubInput &&
+        !cleanRemarksInput
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: `সংরক্ষণের জন্য "${targetCategory.titleBn}" বিভাগে অন্তত একটি মানদণ্ড, খাতার সংখ্যা বা মন্তব্য প্রদান করুন`,
+        });
+      }
+
+      const isPartial = newCategoryRatings.length < expectedKeys.size;
       const mergedRatings = [...otherRatings, ...newCategoryRatings];
       const subRemarksJoined = newSubResponses
         .map((sr) => sr.remarks)
         .filter(Boolean)
         .join(" | ");
-      const cleanRemarks =
-        (typeof remarks === "string" ? remarks.trim() : "") || subRemarksJoined;
+      const cleanRemarks = cleanRemarksInput || subRemarksJoined;
 
       const summary = computeEvaluationSummaries(
         mergedRatings,
@@ -1368,7 +1378,12 @@ exports.upsertTeacherEvaluation = async (req, res) => {
 
       return res.json({
         success: true,
-        message: `"${targetCategory.titleBn}" সফলভাবে সংরক্ষণ করা হয়েছে`,
+        isPartial,
+        answeredCount: newCategoryRatings.length,
+        expectedCount: expectedKeys.size,
+        message: isPartial
+          ? `"${targetCategory.titleBn}" আংশিক সংরক্ষণ করা হয়েছে (${newCategoryRatings.length}/${expectedKeys.size}) — পরে বাকিটা সম্পন্ন করতে পারবেন`
+          : `"${targetCategory.titleBn}" সফলভাবে সংরক্ষণ করা হয়েছে`,
         data: evaluation,
       });
     }
