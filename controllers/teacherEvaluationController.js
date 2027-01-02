@@ -499,6 +499,8 @@ const getEvaluationConfig = async () => {
   }
 
   return {
+    activeYear: Number(settings.activeYear) || new Date().getFullYear(),
+    activeTerm: normalizeEvaluationTerm(settings.activeTerm),
     ratingScale:
       Array.isArray(settings.ratingScale) && settings.ratingScale.length > 0
         ? settings.ratingScale
@@ -517,6 +519,8 @@ exports.getMeta = async (req, res) => {
     const config = await getEvaluationConfig();
     res.json({
       success: true,
+      activeYear: config.activeYear,
+      activeTerm: config.activeTerm,
       ratingScale: config.ratingScale,
       categories: config.categories,
     });
@@ -552,7 +556,7 @@ const resolveRatingScale = (globalScale, category, criterion, subSection = null)
 // @route   PUT /api/teacher-evaluations/settings
 exports.updateMetaSettings = async (req, res) => {
   try {
-    const { ratingScale, categories } = req.body;
+    const { activeYear, activeTerm, ratingScale, categories } = req.body;
 
     if (!Array.isArray(ratingScale) || ratingScale.length === 0) {
       return res.status(400).json({
@@ -683,20 +687,35 @@ exports.updateMetaSettings = async (req, res) => {
       });
     }
 
+    const updatePayload = {
+      configKey: "default",
+      ratingScale: sanitizedScale,
+      categories: sanitizedCategories,
+      updatedBy: req.user._id,
+    };
+
+    if (activeYear !== undefined && activeYear !== null && activeYear !== "") {
+      const parsedYear = Number(activeYear);
+      if (Number.isInteger(parsedYear) && parsedYear >= 2020 && parsedYear <= 2100) {
+        updatePayload.activeYear = parsedYear;
+      }
+    }
+
+    if (activeTerm !== undefined && VALID_EVALUATION_TERMS.includes(activeTerm)) {
+      updatePayload.activeTerm = activeTerm;
+    }
+
     const updated = await TeacherEvaluationSettings.findOneAndUpdate(
       { configKey: "default" },
-      {
-        configKey: "default",
-        ratingScale: sanitizedScale,
-        categories: sanitizedCategories,
-        updatedBy: req.user._id,
-      },
+      updatePayload,
       { new: true, upsert: true, runValidators: true }
     );
 
     res.json({
       success: true,
       message: "মূল্যায়ন বিষয় ও মানদণ্ড সফলভাবে আপডেট করা হয়েছে",
+      activeYear: Number(updated.activeYear) || new Date().getFullYear(),
+      activeTerm: normalizeEvaluationTerm(updated.activeTerm),
       ratingScale: updated.ratingScale,
       categories: updated.categories,
     });
@@ -709,8 +728,14 @@ exports.updateMetaSettings = async (req, res) => {
 // @route   GET /api/teacher-evaluations/teachers
 exports.listTeachersForEvaluation = async (req, res) => {
   try {
-    const year = Number(req.query.year) || new Date().getFullYear();
-    const term = normalizeEvaluationTerm(req.query.term);
+    const config = await getEvaluationConfig();
+    const isAdmin = req.user.role === "admin";
+    const year = isAdmin
+      ? Number(req.query.year) || config.activeYear
+      : config.activeYear;
+    const term = isAdmin && req.query.term
+      ? normalizeEvaluationTerm(req.query.term)
+      : config.activeTerm;
     const { campusId, search } = req.query;
 
     const filter = { isActive: true };
@@ -788,8 +813,14 @@ exports.listTeachersForEvaluation = async (req, res) => {
 exports.getTeacherEvaluation = async (req, res) => {
   try {
     const { teacherId } = req.params;
-    const year = Number(req.query.year) || new Date().getFullYear();
-    const term = normalizeEvaluationTerm(req.query.term);
+    const config = await getEvaluationConfig();
+    const isAdmin = req.user.role === "admin";
+    const year = isAdmin
+      ? Number(req.query.year) || config.activeYear
+      : config.activeYear;
+    const term = isAdmin && req.query.term
+      ? normalizeEvaluationTerm(req.query.term)
+      : config.activeTerm;
 
     const teacher = await Teacher.findById(teacherId).populate("campus", "name location").lean();
     if (!teacher) {
@@ -935,10 +966,10 @@ exports.upsertTeacherEvaluation = async (req, res) => {
       remarks,
     } = req.body;
 
-    if (!teacherId || !year) {
+    if (!teacherId) {
       return res.status(400).json({
         success: false,
-        message: "শিক্ষক এবং বছর নির্বাচন করা আবশ্যক",
+        message: "শিক্ষক নির্বাচন করা আবশ্যক",
       });
     }
 
@@ -954,13 +985,19 @@ exports.upsertTeacherEvaluation = async (req, res) => {
       });
     }
 
-    const validTerm = normalizeEvaluationTerm(term);
     const config = await getEvaluationConfig();
+    const isAdmin = req.user.role === "admin";
+    const effectiveYear = isAdmin
+      ? Number(year) || config.activeYear
+      : config.activeYear;
+    const validTerm = isAdmin && term
+      ? normalizeEvaluationTerm(term)
+      : config.activeTerm;
     const scaleMap = new Map(config.ratingScale.map((s) => [s.value, s.label]));
 
     const existingDoc = await TeacherEvaluation.findOne({
       teacher: teacherId,
-      year: Number(year),
+      year: effectiveYear,
       term: validTerm,
     }).lean();
 
@@ -1013,11 +1050,11 @@ exports.upsertTeacherEvaluation = async (req, res) => {
             : Boolean(existingDoc?.isClassTeacher);
 
         const evaluation = await TeacherEvaluation.findOneAndUpdate(
-          { teacher: teacherId, year: Number(year), term: validTerm },
+          { teacher: teacherId, year: effectiveYear, term: validTerm },
           {
             teacher: teacherId,
             campus: teacher.campus,
-            year: Number(year),
+            year: effectiveYear,
             term: validTerm,
             isClassTeacher: nextIsClassTeacher,
             ratings: otherRatings,
@@ -1043,7 +1080,7 @@ exports.upsertTeacherEvaluation = async (req, res) => {
       // Validate criteria for ONLY this selected category (filtered by teacher's active exam duties in this year & term)
       const examDutyMap = await getExamDutySummaryForTeachers(
         [teacherId],
-        year,
+        effectiveYear,
         validTerm
       );
       const teacherExamDuties = examDutyMap.get(String(teacherId));
@@ -1220,11 +1257,11 @@ exports.upsertTeacherEvaluation = async (req, res) => {
             );
 
       const evaluation = await TeacherEvaluation.findOneAndUpdate(
-        { teacher: teacherId, year: Number(year), term: validTerm },
+        { teacher: teacherId, year: effectiveYear, term: validTerm },
         {
           teacher: teacherId,
           campus: teacher.campus,
-          year: Number(year),
+          year: effectiveYear,
           term: validTerm,
           isClassTeacher: nextIsClassTeacher,
           ratings: mergedRatings,
@@ -1293,11 +1330,11 @@ exports.upsertTeacherEvaluation = async (req, res) => {
     );
 
     const evaluation = await TeacherEvaluation.findOneAndUpdate(
-      { teacher: teacherId, year: Number(year), term: validTerm },
+      { teacher: teacherId, year: effectiveYear, term: validTerm },
       {
         teacher: teacherId,
         campus: teacher.campus,
-        year: Number(year),
+        year: effectiveYear,
         term: validTerm,
         isClassTeacher: Boolean(isClassTeacher),
         ratings: sanitizedRatings,

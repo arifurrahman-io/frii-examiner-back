@@ -81,6 +81,15 @@ const TeacherEvaluationSettingsSchema = new mongoose.Schema(
       default: "default",
       unique: true,
     },
+    activeYear: {
+      type: Number,
+      default: () => new Date().getFullYear(),
+    },
+    activeTerm: {
+      type: String,
+      enum: ["Half-Yearly", "Test", "Annual"],
+      default: "Annual",
+    },
     ratingScale: {
       type: [RatingScaleItemSchema],
       default: [],
