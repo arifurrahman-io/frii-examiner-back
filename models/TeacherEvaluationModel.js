@@ -5,6 +5,8 @@ const RatingItemSchema = new mongoose.Schema(
     criterionKey: { type: String, required: true },
     categoryKey: { type: String, required: true },
     subSectionKey: { type: String, default: "" },
+    assignmentId: { type: String, default: "" },
+    dutyLabel: { type: String, default: "" },
     inputType: {
       type: String,
       enum: ["scale", "text", "scale_with_text"],
@@ -21,6 +23,8 @@ const SubSectionResponseSchema = new mongoose.Schema(
   {
     categoryKey: { type: String, required: true },
     subSectionKey: { type: String, required: true },
+    assignmentId: { type: String, default: "" },
+    dutyLabel: { type: String, default: "" },
     scriptCount: { type: Number, default: null },
     remarks: { type: String, trim: true, default: "" },
   },

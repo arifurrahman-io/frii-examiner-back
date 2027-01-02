@@ -307,6 +307,7 @@ const getExamDutySummaryForTeachers = async (teacherIds, year, term) => {
     if (!entry) return;
 
     const dutyItem = {
+      assignmentId: String(a._id),
       type: typeName,
       className: a.targetClass?.name || "",
       subjectName: a.targetSubject?.name || "",
@@ -346,6 +347,44 @@ const isCriterionApplicableToTeacher = (crit, examDutySummary) => {
   if (filter === "examiner") return Boolean(examDutySummary.hasExaminerDuty);
   if (filter === "scrutinizer") return Boolean(examDutySummary.hasScrutinizerDuty);
   return true;
+};
+
+const expandSubSectionsByDuty = (subSections, examDutySummary) => {
+  if (!Array.isArray(subSections) || subSections.length === 0) return [];
+  const instances = [];
+  for (const sub of subSections) {
+    const filter = sub?.dynamicDutyFilter || "none";
+    if (filter === "none") {
+      instances.push({
+        sub,
+        assignmentId: "",
+        dutyLabel: "",
+        duty: null,
+        instanceKey: sub.key,
+      });
+      continue;
+    }
+    if (!examDutySummary) continue;
+    const duties =
+      filter === "question"
+        ? examDutySummary.questionDuties || []
+        : filter === "examiner"
+        ? examDutySummary.examinerDuties || []
+        : filter === "scrutinizer"
+        ? examDutySummary.scrutinizerDuties || []
+        : [];
+    for (const d of duties) {
+      const aid = String(d.assignmentId || "");
+      instances.push({
+        sub,
+        assignmentId: aid,
+        dutyLabel: d.label || "",
+        duty: d,
+        instanceKey: aid ? `${sub.key}__${aid}` : sub.key,
+      });
+    }
+  }
+  return instances;
 };
 
 const canAccessCampus = (user, campusId) => {
@@ -1085,14 +1124,18 @@ exports.upsertTeacherEvaluation = async (req, res) => {
       const hasSubSecs =
         Array.isArray(targetCategory.subSections) &&
         targetCategory.subSections.length > 0;
-      const applicableSubSections = hasSubSecs
-        ? targetCategory.subSections.filter((sub) =>
-            isCriterionApplicableToTeacher(sub, teacherExamDuties)
-          )
+      const applicableSubInstances = hasSubSecs
+        ? expandSubSectionsByDuty(targetCategory.subSections, teacherExamDuties)
         : [];
       const applicableCriteria = hasSubSecs
-        ? applicableSubSections.flatMap((sub) =>
-            (sub.criteria || []).map((cr) => ({ ...cr, _sub: sub }))
+        ? applicableSubInstances.flatMap((inst) =>
+            (inst.sub.criteria || []).map((cr) => ({
+              ...cr,
+              _sub: inst.sub,
+              _assignmentId: inst.assignmentId,
+              _dutyLabel: inst.dutyLabel,
+              _instanceKey: inst.instanceKey,
+            }))
           )
         : (targetCategory.criteria || []).filter((cr) =>
             isCriterionApplicableToTeacher(cr, teacherExamDuties)
@@ -1106,18 +1149,50 @@ exports.upsertTeacherEvaluation = async (req, res) => {
         });
       }
 
-      const critMap = new Map(applicableCriteria.map((cr) => [cr.key, cr]));
+      const expectedEntryKey = (subKey, assignmentId, critKey) =>
+        hasSubSecs
+          ? `${subKey || ""}__${assignmentId || ""}__${critKey}`
+          : critKey;
+
+      const critMap = new Map(
+        applicableCriteria.map((cr) => [
+          expectedEntryKey(cr._sub?.key, cr._assignmentId, cr.key),
+          cr,
+        ])
+      );
       const expectedKeys = new Set(critMap.keys());
       const newCategoryRatings = [];
       const seenKeys = new Set();
 
       if (Array.isArray(ratings)) {
         for (const item of ratings) {
-          if (!expectedKeys.has(item.criterionKey) || seenKeys.has(item.criterionKey)) {
+          let entryKey = expectedEntryKey(
+            item.subSectionKey || "",
+            item.assignmentId || "",
+            item.criterionKey
+          );
+          if (!expectedKeys.has(entryKey) && hasSubSecs && !item.assignmentId) {
+            // Legacy fallback when assignmentId wasn't provided
+            const matched = applicableCriteria.find(
+              (cr) =>
+                cr.key === item.criterionKey &&
+                (!item.subSectionKey || cr._sub?.key === item.subSectionKey)
+            );
+            if (matched) {
+              entryKey = expectedEntryKey(
+                matched._sub?.key,
+                matched._assignmentId,
+                matched.key
+              );
+            }
+          }
+          if (!expectedKeys.has(entryKey) || seenKeys.has(entryKey)) {
             continue;
           }
-          const crit = critMap.get(item.criterionKey);
+          const crit = critMap.get(entryKey);
           const subObj = crit?._sub || null;
+          const assignmentId = crit?._assignmentId || "";
+          const dutyLabel = crit?._dutyLabel || "";
           const effectiveType = hasSubSecs
             ? crit?.inputType || "scale"
             : targetCategory.evaluationMode === "scale"
@@ -1129,11 +1204,13 @@ exports.upsertTeacherEvaluation = async (req, res) => {
           if (effectiveType === "text") {
             const txt = String(item.textValue || "").trim();
             if (!txt) continue;
-            seenKeys.add(item.criterionKey);
+            seenKeys.add(entryKey);
             newCategoryRatings.push({
               criterionKey: item.criterionKey,
               categoryKey: targetCategory.key,
               subSectionKey: subObj?.key || "",
+              assignmentId,
+              dutyLabel,
               inputType: "text",
               rating: null,
               ratingLabel: "",
@@ -1159,11 +1236,13 @@ exports.upsertTeacherEvaluation = async (req, res) => {
           if (effectiveType === "scale_with_text") {
             const txt = String(item.textValue || "").trim();
             if (!txt) continue;
-            seenKeys.add(item.criterionKey);
+            seenKeys.add(entryKey);
             newCategoryRatings.push({
               criterionKey: item.criterionKey,
               categoryKey: targetCategory.key,
               subSectionKey: subObj?.key || "",
+              assignmentId,
+              dutyLabel,
               inputType: "scale_with_text",
               rating: val,
               ratingLabel: critScaleMap.get(val),
@@ -1172,11 +1251,13 @@ exports.upsertTeacherEvaluation = async (req, res) => {
             continue;
           }
 
-          seenKeys.add(item.criterionKey);
+          seenKeys.add(entryKey);
           newCategoryRatings.push({
             criterionKey: item.criterionKey,
             categoryKey: targetCategory.key,
             subSectionKey: subObj?.key || "",
+            assignmentId,
+            dutyLabel,
             inputType: "scale",
             rating: val,
             ratingLabel: critScaleMap.get(val),
@@ -1188,11 +1269,11 @@ exports.upsertTeacherEvaluation = async (req, res) => {
       if (newCategoryRatings.length < expectedKeys.size) {
         return res.status(400).json({
           success: false,
-          message: `অনুগ্রহ করে "${targetCategory.titleBn}" বিভাগের সকল বিষয়ের মানদণ্ড নির্বাচন করুন`,
+          message: `অনুগ্রহ করে "${targetCategory.titleBn}" বিভাগের প্রতিটি দায়িত্বের সকল বিষয়ের মানদণ্ড নির্বাচন করুন`,
         });
       }
 
-      // Merge subSectionResponses (script counts & remarks) for this category
+      // Merge subSectionResponses (script counts & remarks) per duty instance for this category
       const otherSubResponses = (existingDoc?.subSectionResponses || []).filter(
         (sr) => sr.categoryKey !== categoryKey
       );
@@ -1200,12 +1281,20 @@ exports.upsertTeacherEvaluation = async (req, res) => {
         ? req.body.subSectionResponses
         : [];
       const newSubResponses = hasSubSecs
-        ? applicableSubSections.map((sub) => {
+        ? applicableSubInstances.map((inst) => {
             const incoming =
-              rawSubResponses.find((r) => r.subSectionKey === sub.key) || {};
+              rawSubResponses.find(
+                (r) =>
+                  r.subSectionKey === inst.sub.key &&
+                  String(r.assignmentId || "") === inst.assignmentId
+              ) ||
+              (!inst.assignmentId
+                ? rawSubResponses.find((r) => r.subSectionKey === inst.sub.key)
+                : null) ||
+              {};
             const scRaw = incoming.scriptCount;
             const scriptCount =
-              sub.hasScriptCount &&
+              inst.sub.hasScriptCount &&
               scRaw !== null &&
               scRaw !== undefined &&
               scRaw !== "" &&
@@ -1214,7 +1303,9 @@ exports.upsertTeacherEvaluation = async (req, res) => {
                 : null;
             return {
               categoryKey: targetCategory.key,
-              subSectionKey: sub.key,
+              subSectionKey: inst.sub.key,
+              assignmentId: inst.assignmentId,
+              dutyLabel: inst.dutyLabel,
               scriptCount,
               remarks:
                 typeof incoming.remarks === "string"
