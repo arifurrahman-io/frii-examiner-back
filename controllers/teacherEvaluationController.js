@@ -4,32 +4,29 @@ const TeacherEvaluationSettings = require("../models/TeacherEvaluationSettingsMo
 const ResponsibilityAssignment = require("../models/ResponsibilityAssignmentModel");
 const { getUserCampusIds, SCHOOL_WIDE_ROLES } = require("../utils/incrementAccess");
 
-const VALID_EVALUATION_TERMS = ["Half-Yearly", "Test", "Annual"];
+const VALID_EVALUATION_TERMS = ["Half-Yearly", "Annual"];
 
 const normalizeEvaluationTerm = (rawTerm) => {
-  if (VALID_EVALUATION_TERMS.includes(rawTerm)) return rawTerm;
+  if (rawTerm === "Half-Yearly") return "Half-Yearly";
   return "Annual";
 };
 
 const QUESTION_DUTY_BY_TERM = {
   "Half-Yearly": ["Q-HY", "Q-Pre-Test"],
-  Test: ["Q-Test"],
-  Annual: ["Q-Annual"],
-  ALL: ["Q-HY", "Q-Pre-Test", "Q-Test", "Q-Annual"],
+  Annual: ["Q-Annual", "Q-Test"],
+  ALL: ["Q-HY", "Q-Pre-Test", "Q-Annual", "Q-Test"],
 };
 
 const EXAMINER_DUTY_BY_TERM = {
   "Half-Yearly": ["E-HY", "E-Pre-Test"],
-  Test: ["E-Test"],
-  Annual: ["E-Annual"],
-  ALL: ["E-HY", "E-Pre-Test", "E-Test", "E-Annual"],
+  Annual: ["E-Annual", "E-Test"],
+  ALL: ["E-HY", "E-Pre-Test", "E-Annual", "E-Test"],
 };
 
 const SCRUTINIZER_DUTY_BY_TERM = {
   "Half-Yearly": ["S-HY", "S-Pre-Test"],
-  Test: ["S-Test"],
-  Annual: ["S-Annual"],
-  ALL: ["S-HY", "S-Pre-Test", "S-Test", "S-Annual"],
+  Annual: ["S-Annual", "S-Test"],
+  ALL: ["S-HY", "S-Pre-Test", "S-Annual", "S-Test"],
 };
 
 const RATING_SCALE = [
